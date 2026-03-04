@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>DISC Pro - Admin Integrated</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --D: #e74c3c; --I: #f39c12; --S: #27ae60; --C: #2980b9;
+  --bg: #f8fafc; --white: #ffffff; --shadow: 0 4px 15px rgba(0,0,0,0.05);
+  --radius: 12px; --primary: #2563eb;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+  background: var(--bg); color: #1e293b; line-height: 1.5;
+  overscroll-behavior-y: contain;
+}
+header {
+  background: var(--white); padding: 1rem 1.25rem;
+  display: flex; justify-content: space-between; align-items: center;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.05); position: sticky; top: 0; z-index: 100;
+}
+.logo { font-size: 1.2rem; font-weight: 800; color: #0f172a; cursor: pointer; user-select: none; }
+.logo span { color: var(--primary); }
+.container { max-width: 600px; margin: 0 auto; padding: 1.5rem; padding-bottom: 5rem; }
+.card { background: var(--white); border-radius: var(--radius); padding: 1.5rem; box-shadow: var(--shadow); margin-bottom: 1.25rem; }
+.view { display: none; }
+.view.active { display: block; animation: fadeIn 0.3s ease-out; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+h2 { font-size: 1.4rem; margin-bottom: 0.5rem; color: #0f172a; }
+.desc { font-size: 0.9rem; color: #64748b; margin-bottom: 1.5rem; }
+input, select {
+  width: 100%; padding: 0.8rem 1rem; border: 1px solid #e2e8f0; border-radius: 10px;
+  font-size: 16px; background: #fff; appearance: none; margin-bottom: 1rem;
+}
+button {
+  width: 100%; padding: 1rem; border: none; border-radius: 10px;
+  font-size: 1rem; font-weight: 700; cursor: pointer; transition: 0.2s;
+  touch-action: manipulation;
+}
+.btn-primary { background: var(--primary); color: #fff; }
+.btn-primary:active { opacity: 0.8; transform: scale(0.98); }
+.btn-primary:disabled { background: #cbd5e1; cursor: not-allowed; }
+
+.progress-container { margin-bottom: 1.5rem; }
+.progress-bar { height: 6px; background: #e2e8f0; border-radius: 10px; overflow: hidden; }
+.progress-fill { height: 100%; background: var(--primary); transition: width 0.3s; }
+.q-count { text-align: right; font-size: 0.8rem; font-weight: 700; color: #94a3b8; margin-bottom: 4px; }
+
+.option-item {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0.8rem; background: #f1f5f9; border-radius: 12px; margin-bottom: 0.75rem;
+}
+.ml-btns { display: flex; gap: 8px; }
+.ml-btn {
+  width: 44px; height: 44px; border-radius: 8px; border: 1px solid #cbd5e1;
+  background: #fff; font-weight: 800; font-size: 0.85rem; color: #64748b;
+  display: flex; align-items: center; justify-content: center;
+}
+.ml-btn.active-m { background: var(--D); color: #fff; border-color: var(--D); }
+.ml-btn.active-l { background: var(--C); color: #fff; border-color: var(--C); }
+
+/* Admin Styles */
+.admin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 1.5rem; }
+.stat-box { background: #f1f5f9; padding: 1rem; border-radius: 10px; text-align: center; }
+.stat-val { font-size: 1.5rem; font-weight: 800; color: var(--primary); }
+.data-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-top: 1rem; }
+.data-table th, .data-table td { padding: 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+.badge { padding: 2px 6px; border-radius: 4px; color: #fff; font-weight: 700; font-size: 0.7rem; }
+
+#loading-overlay {
+  position: fixed; inset: 0; background: #fff; z-index: 2000;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.spinner { width: 40px; height: 40px; border: 4px solid #f3f3f3; border-top: 4px solid var(--primary); border-radius: 50%; animation: spin 1s linear infinite; }
+@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+/* Error Message Toast */
+#error-toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: #ef4444; color: white; padding: 12px 24px; border-radius: 50px;
+    font-weight: bold; display: none; z-index: 3000; box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+}
+</style>
+</head>
+<body>
+
+<div id="loading-overlay">
+  <div class="spinner"></div>
+  <p id="loading-msg" style="margin-top:1rem; font-weight:600; color:#64748b;">시스템 준비 중...</p>
+</div>
+
+<div id="error-toast"></div>
+
+<header>
+  <div class="logo" id="logo-main">DISC <span>PRO</span></div>
+  <div id="admin-indicator" style="display:none; font-size:0.7rem; background:#fee2e2; color:#ef4444; padding:2px 8px; border-radius:20px; font-weight:bold;">관리자 모드</div>
+</header>
+
+<div class="container">
+  <!-- 1. Start View -->
+  <div id="view-start" class="view active">
+    <div class="card">
+      <h2>행동 유형 진단</h2>
+      <p class="desc">자신의 평소 행동을 가장 잘 설명하는 단어(M)와 가장 거리가 먼 단어(L)를 선택하세요.</p>
+      <input type="text" id="user-name" placeholder="성함">
+      <input type="text" id="user-team" placeholder="소속 팀/부서">
+      <button class="btn-primary" id="start-btn">진단 시작</button>
+      <p id="status-msg" style="margin-top:15px; font-size:0.75rem; text-align:center; color:#94a3b8;"></p>
+    </div>
+  </div>
+
+  <!-- 2. Quiz View -->
+  <div id="view-quiz" class="view">
+    <div class="progress-container">
+      <div class="q-count" id="q-step">01 / 28</div>
+      <div class="progress-bar"><div class="progress-fill" id="q-progress"></div></div>
+    </div>
+    <div id="q-options"></div>
+    <div style="display:flex; gap:10px; margin-top:1.5rem;">
+      <button id="prev-btn" style="background:#e2e8f0; color:#475569;">이전</button>
+      <button class="btn-primary" id="next-btn" disabled>다음</button>
+    </div>
+  </div>
+
+  <!-- 3. Result View -->
+  <div id="view-result" class="view">
+    <div class="card" style="text-align:center;">
+      <p style="font-weight:bold; color:#64748b;">당신의 주된 행동 유형은</p>
+      <h2 id="res-type-name" style="font-size:4rem; font-weight:900; margin:10px 0;">D</h2>
+      <p id="res-user-info" style="color:#64748b; margin-bottom:1.5rem;"></p>
+      <div style="height:250px;"><canvas id="res-chart"></canvas></div>
+      <button class="btn-primary" style="margin-top:2rem;" onclick="location.reload()">다시 시작</button>
+    </div>
+  </div>
+
+  <!-- 4. Admin Login View -->
+  <div id="view-admin-login" class="view">
+    <div class="card">
+      <h2>관리자 로그인</h2>
+      <p class="desc">관리자 비밀번호를 입력하세요.</p>
+      <input type="password" id="admin-pw" placeholder="비밀번호">
+      <button class="btn-primary" id="admin-login-btn">접속</button>
+      <button style="background:none; color:#64748b; margin-top:10px;" onclick="showView('start')">취소</button>
+    </div>
+  </div>
+
+  <!-- 5. Admin Dashboard -->
+  <div id="view-admin-dash" class="view">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+        <h2>종합 현황</h2>
+        <button onclick="location.reload()" style="width:auto; padding:5px 10px; font-size:0.8rem; background:#f1f5f9;">로그아웃</button>
+      </div>
+      <select id="filter-team">
+        <option value="all">전체 팀 보기</option>
+      </select>
+      <div class="admin-grid">
+        <div class="stat-box">
+          <div style="font-size:0.7rem; color:#64748b;">참여 인원</div>
+          <div class="stat-val" id="admin-total-count">0</div>
+        </div>
+        <div class="stat-box">
+          <div style="font-size:0.7rem; color:#64748b;">최다 유형</div>
+          <div class="stat-val" id="admin-top-type">-</div>
+        </div>
+      </div>
+      <div style="height:200px; margin-bottom:2rem;"><canvas id="admin-bar-chart"></canvas></div>
+      
+      <h3>참여자 명단</h3>
+      <div style="overflow-x:auto;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>이름</th>
+              <th>팀</th>
+              <th>유형</th>
+              <th>일시</th>
+            </tr>
+          </thead>
+          <tbody id="admin-table-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { getFirestore, collection, addDoc, serverTimestamp, onSnapshot, query } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+const QUESTIONS = [
+  { options: [{t:'열정적인', p:'I'}, {t:'과감한', p:'D'}, {t:'치밀한', p:'C'}, {t:'만족해 하는', p:'S'}] },
+  { options: [{t:'조심성 있는', p:'C'}, {t:'결단력 있는', p:'D'}, {t:'확신을 주는', p:'I'}, {t:'온화한', p:'S'}] },
+  { options: [{t:'다정한', p:'S'}, {t:'정확한', p:'C'}, {t:'솔직하게 말하는', p:'D'}, {t:'조용한', p:'None'}] },
+  { options: [{t:'말하기 좋아하는', p:'I'}, {t:'자제력 있는', p:'C'}, {t:'관습을 따르는', p:'S'}, {t:'쉽게 결론 내리는', p:'D'}] },
+  { options: [{t:'도전하는', p:'D'}, {t:'통찰력 있는', p:'C'}, {t:'사교적인', p:'I'}, {t:'온순한', p:'S'}] },
+  { options: [{t:'부드러운', p:'S'}, {t:'설득력 있는', p:'I'}, {t:'겸손한', p:'None'}, {t:'독창적인', p:'D'}] },
+  { options: [{t:'표현력 있는', p:'I'}, {t:'신중한', p:'C'}, {t:'주도적인', p:'D'}, {t:'잘 받아들이는', p:'S'}] },
+  { options: [{t:'긍정적인', p:'I'}, {t:'세심하게 살피는', p:'C'}, {t:'온건한', p:'S'}, {t:'참을성 적은', p:'D'}] },
+  { options: [{t:'사려 깊은', p:'C'}, {t:'남의 의견에 잘 동의하는', p:'S'}, {t:'호감을 주는', p:'I'}, {t:'자기주장이 강한', p:'D'}] },
+  { options: [{t:'용감한', p:'D'}, {t:'격려하는', p:'I'}, {t:'순응하는', p:'S'}, {t:'수줍어하는', p:'C'}] },
+  { options: [{t:'말이 적은', p:'C'}, {t:'호의적인', p:'S'}, {t:'의지가 강한', p:'D'}, {t:'명랑한', p:'I'}] },
+  { options: [{t:'남을 격려하는', p:'I'}, {t:'친절한', p:'S'}, {t:'분별력 있는', p:'C'}, {t:'독립심이 강한', p:'D'}] },
+  { options: [{t:'경쟁심 있는', p:'D'}, {t:'이해심 있는', p:'S'}, {t:'즐거운', p:'I'}, {t:'자신을 드러내지 않는', p:'C'}] },
+  { options: [{t:'기준이 높은', p:'C'}, {t:'유순한', p:'S'}, {t:'완고한', p:'D'}, {t:'쾌활한', p:'I'}] },
+  { options: [{t:'매력적인', p:'I'}, {t:'생각이 깊은', p:'C'}, {t:'의지가 굳은', p:'D'}, {t:'일관되게 행동하는', p:'S'}] },
+  { options: [{t:'논리적인', p:'C'}, {t:'대담한', p:'D'}, {t:'충실한', p:'S'}, {t:'인기 있는', p:'I'}] },
+  { options: [{t:'사교적인', p:'I'}, {t:'참을성 있는', p:'S'}, {t:'자신감 있는', p:'D'}, {t:'점잖게 말하는', p:'C'}] },
+  { options: [{t:'쉽게 따라해 주는', p:'S'}, {t:'의욕적인', p:'D'}, {t:'철저한', p:'C'}, {t:'활기찬', p:'I'}] },
+  { options: [{t:'적극적인', p:'D'}, {t:'외향적인', p:'I'}, {t:'친근한', p:'S'}, {t:'갈등을 피하는', p:'C'}] },
+  { options: [{t:'자긍심 있는', p:'I'}, {t:'공감하는', p:'S'}, {t:'공평한', p:'None'}, {t:'단호한', p:'D'}] },
+  { options: [{t:'절제력 있는', p:'C'}, {t:'관대한', p:'S'}, {t:'생동감 있는', p:'I'}, {t:'주관이 뚜렷한', p:'D'}] },
+  { options: [{t:'즉흥적인', p:'I'}, {t:'내향적인', p:'C'}, {t:'강인한', p:'D'}, {t:'느긋한', p:'S'}] },
+  { options: [{t:'남과 잘 어울리는', p:'I'}, {t:'점잖은', p:'C'}, {t:'활기 있는', p:'D'}, {t:'너거운', p:'S'}] },
+  { options: [{t:'매력이 넘치는', p:'I'}, {t:'일 처리 방식에 만족하는', p:'S'}, {t:'타인에게 요구가 많은', p:'D'}, {t:'기준을 중시하는', p:'C'}] },
+  { options: [{t:'자기 주장을 하는', p:'D'}, {t:'체계적인', p:'C'}, {t:'협력적인', p:'S'}, {t:'경쾌한', p:'I'}] },
+  { options: [{t:'유쾌한', p:'I'}, {t:'정교한', p:'C'}, {t:'적극적인', p:'D'}, {t:'침착한', p:'S'}] },
+  { options: [{t:'변화를 추구하는', p:'D'}, {t:'정다운', p:'S'}, {t:'호소력 있는', p:'I'}, {t:'꼼꼼한', p:'C'}] },
+  { options: [{t:'정중한', p:'C'}, {t:'새로운 것을 시작하는', p:'D'}, {t:'낙천적인', p:'I'}, {t:'도움을 주려 하는', p:'S'}] }
+];
+
+let db, auth, appId;
+let currentStep = 0;
+let selections = {};
+let resultDataList = [];
+let adminChart = null;
+let logoClicks = 0;
+let isCloudEnabled = false;
+
+// UI Helpers
+const showError = (msg) => {
+    const toast = document.getElementById('error-toast');
+    toast.innerText = msg;
+    toast.style.display = 'block';
+    setTimeout(() => { toast.style.display = 'none'; }, 5000);
+};
+
+// Init
+async function init() {
+  try {
+    // ReferenceError 방지를 위해 typeof 체크 사용
+    const configStr = typeof __firebase_config !== 'undefined' ? __firebase_config : null;
+    appId = typeof __app_id !== 'undefined' ? __app_id : 'disc-pro-default';
+
+    if (!configStr) {
+      console.warn("Firebase configuration not found. Running in Local Mode.");
+      document.getElementById('status-msg').innerText = "⚠️ 로컬 모드 (서버 저장 비활성)";
+      document.getElementById('loading-overlay').style.display = 'none';
+      setupEvents();
+      return;
+    }
+
+    const firebaseConfig = JSON.parse(configStr);
+    const app = initializeApp(firebaseConfig);
+    auth = getAuth(app);
+    db = getFirestore(app);
+    isCloudEnabled = true;
+
+    const initAuth = async (retries = 5, delay = 1000) => {
+      for (let i = 0; i < retries; i++) {
+        try {
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(auth);
+          }
+          return;
+        } catch (err) {
+          if (i === retries - 1) throw err;
+          await new Promise(r => setTimeout(r, delay * Math.pow(2, i)));
+        }
+      }
+    };
+
+    await initAuth();
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        document.getElementById('loading-overlay').style.display = 'none';
+        document.getElementById('status-msg').innerText = "✅ 클라우드 동기화 활성";
+        setupEvents();
+      }
+    });
+
+  } catch (err) {
+    console.error("Initialization Error:", err);
+    document.getElementById('loading-overlay').style.display = 'none';
+    document.getElementById('status-msg').innerText = "⚠️ 연결 오류 (진단은 가능합니다)";
+    setupEvents();
+  }
+}
+
+function setupEvents() {
+  // 로고 5번 클릭 시 관리자 모드
+  document.getElementById('logo-main').onclick = () => {
+    logoClicks++;
+    if(logoClicks >= 5) showView('admin-login');
+    setTimeout(() => { logoClicks = 0; }, 2000);
+  };
+
+  document.getElementById('admin-login-btn').onclick = () => {
+    const pw = document.getElementById('admin-pw').value;
+    if(pw === '1234') { 
+      document.getElementById('admin-indicator').style.display = 'block';
+      if(isCloudEnabled) loadAdminData();
+      showView('admin-dash');
+    } else {
+      alert("비밀번호가 틀렸습니다.");
+    }
+  };
+
+  document.getElementById('start-btn').onclick = () => {
+    const n = document.getElementById('user-name').value.trim();
+    const t = document.getElementById('user-team').value.trim();
+    if(!n || !t) return alert("정보를 입력해주세요.");
+    showView('quiz');
+    renderQuestion();
+  };
+
+  document.getElementById('next-btn').onclick = () => {
+    if(currentStep < 27) { currentStep++; renderQuestion(); }
+    else { submitResults(); }
+  };
+
+  document.getElementById('prev-btn').onclick = () => {
+    if(currentStep > 0) { currentStep--; renderQuestion(); }
+    else { showView('start'); }
+  };
+
+  document.getElementById('filter-team').onchange = (e) => {
+    updateAdminUI(e.target.value);
+  };
+}
+
+function renderQuestion() {
+  const q = QUESTIONS[currentStep];
+  const sel = selections[currentStep] || { M: null, L: null };
+  document.getElementById('q-step').innerText = `${String(currentStep + 1).padStart(2, '0')} / 28`;
+  document.getElementById('q-progress').style.width = `${((currentStep+1)/28)*100}%`;
+  
+  let html = '';
+  q.options.forEach((opt, idx) => {
+    html += `
+      <div class="option-item">
+        <div style="font-weight:600;">${opt.t}</div>
+        <div class="ml-btns">
+          <button class="ml-btn ${sel.M === opt.p ? 'active-m' : ''}" onclick="window.sel(${idx}, 'M')">M</button>
+          <button class="ml-btn ${sel.L === opt.p ? 'active-l' : ''}" onclick="window.sel(${idx}, 'L')">L</button>
+        </div>
+      </div>
+    `;
+  });
+  document.getElementById('q-options').innerHTML = html;
+  document.getElementById('next-btn').disabled = !(sel.M && sel.L);
+}
+
+window.sel = (idx, type) => {
+  if(!selections[currentStep]) selections[currentStep] = {M: null, L: null};
+  const val = QUESTIONS[currentStep].options[idx].p;
+  if(type === 'M') {
+    selections[currentStep].M = val;
+    if(selections[currentStep].L === val) selections[currentStep].L = null;
+  } else {
+    selections[currentStep].L = val;
+    if(selections[currentStep].M === val) selections[currentStep].M = null;
+  }
+  renderQuestion();
+};
+
+async function submitResults() {
+  const scores = { D: 0, I: 0, S: 0, C: 0 };
+  Object.values(selections).forEach(s => {
+    if(s.M && s.M !== 'None') scores[s.M]++;
+    if(s.L && s.L !== 'None') scores[s.L]--;
+  });
+
+  const primary = Object.keys(scores).reduce((a, b) => scores[a] > scores[b] ? a : b);
+  const data = {
+    name: document.getElementById('user-name').value.trim(),
+    team: document.getElementById('user-team').value.trim(),
+    scores, primary, timestamp: isCloudEnabled ? serverTimestamp() : new Date()
+  };
+
+  if (isCloudEnabled && auth.currentUser) {
+    try {
+      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'responses'), data);
+    } catch (e) {
+      console.warn("Cloud save failed, continuing locally:", e);
+      showError("서버 저장에 실패하여 로컬 결과만 표시합니다.");
+    }
+  }
+  
+  showResult(data);
+}
+
+function showResult(data) {
+  showView('result');
+  const colors = { D: '#e74c3c', I: '#f39c12', S: '#27ae60', C: '#2980b9' };
+  document.getElementById('res-type-name').innerText = data.primary;
+  document.getElementById('res-type-name').style.color = colors[data.primary];
+  document.getElementById('res-user-info').innerText = `${data.name}님 (${data.team})`;
+
+  new Chart(document.getElementById('res-chart'), {
+    type: 'line',
+    data: {
+      labels: ['D', 'I', 'S', 'C'],
+      datasets: [{
+        data: [data.scores.D, data.scores.I, data.scores.S, data.scores.C],
+        borderColor: colors[data.primary],
+        backgroundColor: colors[data.primary] + '22',
+        fill: true, tension: 0.3, pointRadius: 5
+      }]
+    },
+    options: { 
+      maintainAspectRatio: false,
+      scales: { y: { min: -15, max: 15 } },
+      plugins: { legend: { display: false } }
+    }
+  });
+}
+
+// Admin Logic
+function loadAdminData() {
+  if(!isCloudEnabled) return;
+  const qObj = query(collection(db, 'artifacts', appId, 'public', 'data', 'responses'));
+  onSnapshot(qObj, (snap) => {
+    resultDataList = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    updateTeamFilter();
+    updateAdminUI('all');
+  }, (err) => {
+    console.error("Admin Load Error:", err);
+    showError("관리자 데이터를 불러오는데 실패했습니다.");
+  });
+}
+
+function updateTeamFilter() {
+  const teams = [...new Set(resultDataList.map(r => r.team))];
+  const filter = document.getElementById('filter-team');
+  const current = filter.value;
+  filter.innerHTML = '<option value="all">전체 팀 보기</option>';
+  teams.forEach(t => {
+    const opt = document.createElement('option');
+    opt.value = t; opt.innerText = t;
+    filter.appendChild(opt);
+  });
+  filter.value = current;
+}
+
+function updateAdminUI(teamFilter) {
+  const filtered = teamFilter === 'all' ? resultDataList : resultDataList.filter(r => r.team === teamFilter);
+  document.getElementById('admin-total-count').innerText = filtered.length;
+  
+  const counts = { D: 0, I: 0, S: 0, C: 0 };
+  filtered.forEach(r => counts[r.primary]++);
+  
+  const topType = Object.keys(counts).reduce((a, b) => counts[a] > counts[b] ? a : b);
+  document.getElementById('admin-top-type').innerText = filtered.length > 0 ? topType : '-';
+
+  if(adminChart) adminChart.destroy();
+  adminChart = new Chart(document.getElementById('admin-bar-chart'), {
+    type: 'bar',
+    data: {
+      labels: ['D', 'I', 'S', 'C'],
+      datasets: [{
+        label: '인원 수',
+        data: [counts.D, counts.I, counts.S, counts.C],
+        backgroundColor: ['#e74c3c', '#f39c12', '#27ae60', '#2980b9']
+      }]
+    },
+    options: { maintainAspectRatio: false, plugins: { legend: { display: false } } }
+  });
+
+  const tbody = document.getElementById('admin-table-body');
+  tbody.innerHTML = '';
+  filtered.sort((a,b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0)).forEach(r => {
+    const tr = document.createElement('tr');
+    const date = r.timestamp && r.timestamp.seconds ? new Date(r.timestamp.seconds * 1000).toLocaleDateString() : '-';
+    tr.innerHTML = `
+      <td>${r.name}</td>
+      <td>${r.team}</td>
+      <td><span class="badge" style="background:var(--${r.primary})">${r.primary}</span></td>
+      <td style="color:#94a3b8; font-size:0.7rem;">${date}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function showView(id) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.getElementById(`view-${id}`).classList.add('active');
+  window.scrollTo(0,0);
+}
+
+// Start app
+init();
+</script>
+</body>
+</html>
